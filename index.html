@@ -1,0 +1,566 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#eef2ee">
+<meta name="color-scheme" content="light">
+<title>天気図帖（Tenki-zu-chō）— 高・低気圧を置いて風を読む帖</title>
+<meta name="description" content="高気圧と低気圧を地図に置くと等圧線と風が描かれる。注文どおりの風を町に吹かせる天気図の帖。">
+<style>
+:root{
+  --paper:#eef2ee; --surface:#fbfbf7; --ink:#1d2b33; --muted:#5a6b72;
+  --sea:#dcebe8; --land:#ece3c8; --line:#b9c6c2;
+  --high:#1d4e89; --low:#b3372a; --accent:#14665a; --on-accent:#fff;
+  --warn:#8a5a00; --ok:#14665a;
+  --r-s:8px; --r-m:12px; --r-l:16px;
+  --shadow:0 1px 2px rgba(29,43,51,.10),0 6px 18px rgba(29,43,51,.08);
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--paper);color:var(--ink);
+  font-family:"Hiragino Kaku Gothic ProN","Yu Gothic UI","Noto Sans JP",system-ui,sans-serif;
+  line-height:1.6;font-size:16px}
+.skip{position:absolute;left:12px;top:-64px;z-index:20;background:var(--ink);color:#fff;
+  padding:12px 16px;border-radius:var(--r-s);min-height:48px;display:inline-flex;align-items:center}
+.skip:focus{top:12px}
+a{color:var(--accent)}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px;border-radius:4px}
+header{max-width:1180px;margin:0 auto;padding:28px 20px 8px}
+.eyebrow{color:var(--muted);font-size:13px;letter-spacing:.08em;margin:0}
+h1{font-family:"Hiragino Mincho ProN","Yu Mincho","Noto Serif JP",serif;
+  font-size:clamp(30px,5vw,44px);margin:2px 0 6px;font-weight:700}
+.lede{margin:0;color:var(--muted);max-width:46em}
+main{max-width:1180px;margin:0 auto;padding:16px 20px 48px;
+  display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:20px;align-items:start}
+@media (max-width:900px){main{grid-template-columns:minmax(0,1fr)}}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-l);
+  box-shadow:var(--shadow);padding:16px}
+.panel h2{font-size:18px;margin:0 0 10px;font-family:"Hiragino Mincho ProN","Yu Mincho",serif}
+.mapwrap{position:relative;border:1px solid var(--line);border-radius:var(--r-m);overflow:hidden;background:var(--sea)}
+.mapwrap svg{display:block;width:100%;height:auto}
+.center-btn{position:absolute;width:56px;height:56px;margin:-28px 0 0 -28px;border-radius:50%;
+  border:2px solid currentColor;background:rgba(251,251,247,.88);cursor:grab;
+  font:700 22px/1 "Hiragino Mincho ProN","Yu Mincho",serif;padding:0;touch-action:none;
+  display:flex;align-items:center;justify-content:center;flex-direction:column}
+.center-btn small{font-size:10px;font-weight:600;line-height:1.1;font-variant-numeric:tabular-nums}
+.center-btn.high{color:var(--high)} .center-btn.low{color:var(--low)}
+.center-btn[aria-pressed="true"]{box-shadow:0 0 0 3px var(--surface),0 0 0 6px currentColor}
+.center-btn:active{cursor:grabbing}
+.mapnote{color:var(--muted);font-size:13px;margin:10px 2px 0}
+.controls{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+button.btn{min-height:48px;padding:10px 16px;border-radius:var(--r-s);border:1px solid var(--line);
+  background:var(--surface);color:var(--ink);font:inherit;font-weight:600;cursor:pointer}
+button.btn:hover{border-color:var(--accent)}
+button.btn.primary{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
+button.btn:disabled{opacity:.45;cursor:not-allowed}
+button.btn.danger-armed{background:var(--low);color:#fff;border-color:var(--low)}
+.slider-row{display:flex;align-items:center;gap:12px;margin-top:12px;flex-wrap:wrap}
+.slider-row label{font-weight:600}
+.slider-row output{font-variant-numeric:tabular-nums;min-width:6em}
+input[type="range"]{flex:1;min-width:140px;height:48px;accent-color:var(--accent)}
+.orders{display:grid;gap:8px}
+.order{display:flex;gap:10px;align-items:flex-start;width:100%;text-align:left;
+  min-height:48px;padding:10px 12px;border:1px solid var(--line);border-radius:var(--r-m);
+  background:var(--surface);color:var(--ink);font:inherit;cursor:pointer}
+.order[aria-current="true"]{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+.order:disabled{opacity:.5;cursor:not-allowed}
+.order .no{font-family:"Hiragino Mincho ProN","Yu Mincho",serif;font-weight:700;flex:none}
+.order .stamp{margin-left:auto;flex:none;color:var(--low);font-weight:700}
+.cond{list-style:none;margin:10px 0;padding:0;display:grid;gap:6px}
+.cond li{display:flex;gap:8px;align-items:baseline;border:1px solid var(--line);
+  border-radius:var(--r-s);padding:8px 10px;font-variant-numeric:tabular-nums}
+.cond .mark{font-weight:700;flex:none}
+.cond li.met .mark{color:var(--ok)} .cond li.unmet .mark{color:var(--warn)}
+.msg{min-height:1.6em;margin:10px 0 0;font-weight:600}
+.towns{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+.towns th,.towns td{padding:8px 6px;border-bottom:1px solid var(--line);text-align:left}
+.towns th{color:var(--muted);font-size:13px;font-weight:600}
+.stats{display:flex;flex-wrap:wrap;gap:8px 18px;margin:0 0 4px;font-variant-numeric:tabular-nums}
+.stats b{font-size:20px}
+.shelf{display:grid;gap:8px;margin-top:10px}
+.shelf-item{display:flex;gap:8px;align-items:center;border:1px solid var(--line);
+  border-radius:var(--r-s);padding:6px 6px 6px 12px}
+.shelf-item span{flex:1;min-width:0;overflow-wrap:anywhere}
+.shelf-item button{min-height:48px;padding:8px 12px}
+.empty{color:var(--muted);margin:8px 0}
+.stack{display:grid;gap:20px}
+footer{max-width:1180px;margin:0 auto;padding:0 20px 40px;color:var(--muted);font-size:13px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<a class="skip" href="#map-heading">地図へ移動</a>
+<header>
+  <p class="eyebrow">Museの工房</p>
+  <h1>天気図帖</h1>
+  <p class="lede">高気圧と低気圧を地図に置くと、等圧線と風が描かれます。北半球では風は等圧線に沿って、高気圧のまわりを時計回りに、低気圧のまわりを反時計回りに吹きます。注文どおりの風を町に吹かせてみてください。</p>
+</header>
+<main>
+  <section class="panel" aria-labelledby="map-heading">
+    <h2 id="map-heading">工房島の天気図</h2>
+    <div class="mapwrap" id="mapwrap">
+      <svg id="map" viewBox="0 0 800 600" role="img" aria-label="工房島の地図。等圧線と風の矢印、5つの町が描かれています"></svg>
+    </div>
+    <p class="mapnote">高・低の丸はドラッグで動かせます。選んでから矢印キーでも動きます（Shiftで大きく）。等圧線が混むほど風は強くなります。</p>
+    <div class="controls">
+      <button class="btn" id="add-high" type="button">＋ 高気圧</button>
+      <button class="btn" id="add-low" type="button">＋ 低気圧</button>
+      <button class="btn" id="remove-center" type="button">選んだ中心を取り除く</button>
+      <button class="btn" id="reset-map" type="button">配置を戻す</button>
+    </div>
+    <div class="slider-row">
+      <label for="amp">選んだ中心の強さ</label>
+      <input type="range" id="amp" min="8" max="30" step="1" value="18">
+      <output id="amp-out" for="amp"></output>
+    </div>
+    <p class="msg" id="map-msg" role="status"></p>
+  </section>
+
+  <div class="stack">
+    <section class="panel" aria-labelledby="order-heading">
+      <h2 id="order-heading">風の注文</h2>
+      <p class="stats"><span>位 <b id="rank">見習い</b></span><span>注文の印 <b id="stamps">0</b>/8</span></p>
+      <div class="orders" id="orders"></div>
+      <ul class="cond" id="cond"></ul>
+      <div class="controls">
+        <button class="btn primary" id="check" type="button">この風で確かめる</button>
+        <button class="btn" id="daily" type="button">今日の風</button>
+      </div>
+      <p class="msg" id="order-msg" role="status"></p>
+    </section>
+
+    <section class="panel" aria-labelledby="towns-heading">
+      <h2 id="towns-heading">町の風</h2>
+      <table class="towns">
+        <thead><tr><th scope="col">町</th><th scope="col">風向</th><th scope="col">風速</th><th scope="col">気圧</th></tr></thead>
+        <tbody id="town-rows"></tbody>
+      </table>
+    </section>
+
+    <section class="panel" aria-labelledby="shelf-heading">
+      <h2 id="shelf-heading">天気図の棚</h2>
+      <p class="empty" id="shelf-empty">気に入った配置を棚に収められます（12枚まで）。</p>
+      <div class="shelf" id="shelf"></div>
+      <div class="controls">
+        <button class="btn" id="save-map" type="button">今の天気図を棚に収める</button>
+        <button class="btn" id="copy-record" type="button">記録をコピー</button>
+        <button class="btn" id="erase" type="button">記録を消す</button>
+      </div>
+      <p class="msg" id="shelf-msg" role="status"></p>
+    </section>
+  </div>
+</main>
+<footer>風は地衡風の近似で描いています（摩擦のない上空の風）。実際の天気予報には使えません。<a href="https://studysaltmuse.github.io/">Museの工房へ戻る</a></footer>
+
+<script>
+"use strict";
+/*PURE-START*/
+const W=800,H=600,SIGMA=150;
+const TOWNS=[
+  {id:"kitaminato",name:"北港",x:400,y:118},
+  {id:"higashizaki",name:"東岬",x:648,y:302},
+  {id:"minamihama",name:"南浜",x:382,y:486},
+  {id:"nishioka",name:"西丘",x:152,y:298},
+  {id:"chuo",name:"中央市",x:402,y:302}
+];
+const DIRS=["北","北東","東","南東","南","南西","西","北西"];
+const BANDS={weak:{label:"弱い風",min:1.5,max:6},mid:{label:"ほどほどの風",min:6,max:11},strong:{label:"強い風",min:11,max:99}};
+// dir = 風が吹いてくる方角（方位角、北=0）
+const ORDERS=[
+  {title:"南浜に南風を",conds:[{town:"minamihama",dir:180,band:"mid"}]},
+  {title:"北港に北風を、そっと",conds:[{town:"kitaminato",dir:0,band:"weak"}]},
+  {title:"東岬に東風を",conds:[{town:"higashizaki",dir:90,band:"mid"}]},
+  {title:"西丘に西風を",conds:[{town:"nishioka",dir:270,band:"mid"}]},
+  {title:"中央市に強い南東風を",conds:[{town:"chuo",dir:135,band:"strong"}]},
+  {title:"北と南で逆向きに",conds:[{town:"kitaminato",dir:180,band:"mid"},{town:"minamihama",dir:0,band:"weak"}]},
+  {title:"東岬に北東風、西丘に南西風",conds:[{town:"higashizaki",dir:45,band:"strong"},{town:"nishioka",dir:225,band:"mid"}]},
+  {title:"三つの町に西風と東風",conds:[{town:"chuo",dir:90,band:"strong"},{town:"kitaminato",dir:270,band:"mid"},{town:"minamihama",dir:270,band:"mid"}]}
+];
+function pressureAt(centers,x,y){
+  let p=1013;
+  for(const c of centers){
+    const dx=x-c.x,dy=y-c.y;
+    p+=(c.type==="H"?c.amp:-c.amp)*Math.exp(-(dx*dx+dy*dy)/(2*SIGMA*SIGMA));
+  }
+  return p;
+}
+function windAt(centers,x,y){
+  // 画面座標(y下向き)での気圧勾配 → 数学座標(y上向き)へ直して地衡風 v=(-gy,gx)
+  let gx=0,gyScreen=0;
+  for(const c of centers){
+    const dx=x-c.x,dy=y-c.y;
+    const a=(c.type==="H"?c.amp:-c.amp)*Math.exp(-(dx*dx+dy*dy)/(2*SIGMA*SIGMA));
+    gx+=a*(-dx)/(SIGMA*SIGMA);
+    gyScreen+=a*(-dy)/(SIGMA*SIGMA);
+  }
+  const gy=-gyScreen;
+  const vx=-gy,vy=gx; // 数学座標、風が吹いていく向き
+  const speed=Math.min(28,Math.hypot(gx,gy)*155);
+  // 吹いてくる方角の方位角（北=0、時計回り）
+  let from=Math.atan2(-vx,-vy)*180/Math.PI;
+  if(from<0)from+=360;
+  return {vx,vy,speed,from,pressure:pressureAt(centers,x,y)};
+}
+function angDiff(a,b){let d=Math.abs(a-b)%360;return d>180?360-d:d;}
+function condMet(centers,cond){
+  const t=TOWNS.find(t=>t.id===cond.town);
+  const w=windAt(centers,t.x,t.y);
+  const b=BANDS[cond.band];
+  return {met:angDiff(w.from,cond.dir)<=25&&w.speed>=b.min&&w.speed<b.max,wind:w};
+}
+function dirName(from){return DIRS[Math.round(from/45)%8];}
+function maxCenters(doneCount){return doneCount>=5?4:doneCount>=2?3:2;}
+function rankOf(stamps,dailyStreak){
+  const score=stamps*2+Math.min(dailyStreak,6);
+  const ranks=[[0,"見習い"],[3,"風読み"],[6,"天気図係"],[9,"観測主任"],[13,"予報官"],[18,"天気図帖の主"]];
+  let r=ranks[0][1];
+  for(const [n,name] of ranks)if(score>=n)r=name;
+  return r;
+}
+function dailyOrder(dateStr){
+  let h=2166136261;
+  for(const ch of dateStr){h^=ch.codePointAt(0);h=Math.imul(h,16777619);}
+  const town=TOWNS[Math.abs(h)%TOWNS.length];
+  const dir=(Math.abs(h>>4)%8)*45;
+  return {title:"今日の風",conds:[{town:town.id,dir,band:"mid"}]};
+}
+/*PURE-END*/
+
+const KEY="tenkizu-cho-v1";
+const $=id=>document.getElementById(id);
+const todayStr=()=>{const d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");};
+const defaultCenters=()=>[{type:"H",x:560,y:170,amp:18},{type:"L",x:240,y:430,amp:18}];
+
+function sanitize(raw){
+  const s={done:[],shelf:[],dailyDone:"",dailyStreak:0,lastDaily:"",centers:defaultCenters()};
+  if(!raw||typeof raw!=="object")return s;
+  if(Array.isArray(raw.done))s.done=[...new Set(raw.done.filter(n=>Number.isInteger(n)&&n>=0&&n<ORDERS.length))];
+  if(Array.isArray(raw.shelf)){
+    s.shelf=raw.shelf.filter(m=>m&&typeof m==="object"&&Array.isArray(m.centers)).slice(0,12).map(m=>({
+      name:String(m.name||"天気図").slice(0,40),
+      centers:sanitizeCenters(m.centers)
+    })).filter(m=>m.centers.length>0);
+  }
+  if(typeof raw.dailyDone==="string")s.dailyDone=raw.dailyDone;
+  if(Number.isInteger(raw.dailyStreak))s.dailyStreak=Math.max(0,Math.min(9999,raw.dailyStreak));
+  if(typeof raw.lastDaily==="string")s.lastDaily=raw.lastDaily;
+  const c=sanitizeCenters(raw.centers);
+  if(c.length)s.centers=c;
+  return s;
+}
+function sanitizeCenters(list){
+  if(!Array.isArray(list))return [];
+  return list.filter(c=>c&&typeof c==="object"&&(c.type==="H"||c.type==="L")
+    &&Number.isFinite(c.x)&&Number.isFinite(c.y)&&Number.isFinite(c.amp))
+    .slice(0,4).map(c=>({type:c.type,
+      x:Math.max(30,Math.min(W-30,c.x)),y:Math.max(30,Math.min(H-30,c.y)),
+      amp:Math.max(8,Math.min(30,Math.round(c.amp)))}));
+}
+let state;
+try{state=sanitize(JSON.parse(localStorage.getItem(KEY)||"null"));}
+catch(e){state=sanitize(null);}
+let centers=state.centers.map(c=>({...c}));
+let selected=0;
+let mode={kind:"order",index:Math.min(state.done.length,ORDERS.length-1)};
+if(state.done.length>=ORDERS.length)mode={kind:"order",index:ORDERS.length-1};
+
+function save(){
+  state.centers=centers.map(c=>({...c}));
+  try{localStorage.setItem(KEY,JSON.stringify(state));return true;}
+  catch(e){$("map-msg").textContent="保存できませんでした。ブラウザの保存容量を確認してください。";return false;}
+}
+
+/* ---------- 描画 ---------- */
+const NS="http://www.w3.org/2000/svg";
+function el(name,attrs,text){
+  const n=document.createElementNS(NS,name);
+  for(const k in attrs)n.setAttribute(k,attrs[k]);
+  if(text!=null)n.textContent=text;
+  return n;
+}
+function isobarPath(level){
+  const step=20,nx=W/step,ny=H/step;
+  const grid=[];
+  for(let j=0;j<=ny;j++){grid.push([]);for(let i=0;i<=nx;i++)grid[j].push(pressureAt(centers,i*step,j*step));}
+  let d="";
+  const lerp=(x1,y1,v1,x2,y2,v2)=>{const t=(level-v1)/(v2-v1);return [x1+(x2-x1)*t,y1+(y2-y1)*t];};
+  for(let j=0;j<ny;j++)for(let i=0;i<nx;i++){
+    const x=i*step,y=j*step;
+    const v=[grid[j][i],grid[j][i+1],grid[j+1][i+1],grid[j+1][i]];
+    const pts=[[x,y],[x+step,y],[x+step,y+step],[x,y+step]];
+    const cross=[];
+    for(let e=0;e<4;e++){
+      const a=e,b=(e+1)%4;
+      if((v[a]-level)*(v[b]-level)<0)cross.push(lerp(pts[a][0],pts[a][1],v[a],pts[b][0],pts[b][1],v[b]));
+    }
+    if(cross.length===2)d+="M"+cross[0][0].toFixed(1)+" "+cross[0][1].toFixed(1)+"L"+cross[1][0].toFixed(1)+" "+cross[1][1].toFixed(1);
+    else if(cross.length===4){
+      d+="M"+cross[0][0].toFixed(1)+" "+cross[0][1].toFixed(1)+"L"+cross[1][0].toFixed(1)+" "+cross[1][1].toFixed(1);
+      d+="M"+cross[2][0].toFixed(1)+" "+cross[2][1].toFixed(1)+"L"+cross[3][0].toFixed(1)+" "+cross[3][1].toFixed(1);
+    }
+  }
+  return d;
+}
+function arrow(x,y,vx,vy,speed,color,width){
+  const len=10+speed*1.6;
+  const mag=Math.hypot(vx,vy)||1;
+  const ux=vx/mag,uy=-vy/mag; // 画面座標へ
+  const x2=x+ux*len,y2=y+uy*len;
+  const g=el("g",{stroke:color,"stroke-width":width,"stroke-linecap":"round",fill:"none"});
+  g.appendChild(el("line",{x1:x.toFixed(1),y1:y.toFixed(1),x2:x2.toFixed(1),y2:y2.toFixed(1)}));
+  const ang=Math.atan2(uy,ux);
+  for(const s of [2.6,-2.6]){
+    g.appendChild(el("line",{x1:x2.toFixed(1),y1:y2.toFixed(1),
+      x2:(x2+Math.cos(ang+s)*7).toFixed(1),y2:(y2+Math.sin(ang+s)*7).toFixed(1)}));
+  }
+  return g;
+}
+function drawMap(){
+  const svg=$("map");
+  svg.textContent="";
+  svg.appendChild(el("rect",{x:0,y:0,width:W,height:H,fill:"#dcebe8"}));
+  // 工房島（架空の島）
+  svg.appendChild(el("path",{d:"M400 60 C520 55 640 130 685 240 C725 340 680 470 575 530 C470 590 320 585 225 520 C130 455 95 345 130 240 C165 135 285 65 400 60 Z",
+    fill:"#ece3c8",stroke:"#b9a86f","stroke-width":2}));
+  for(let level=988;level<=1036;level+=4){
+    const d=isobarPath(level);
+    if(!d)continue;
+    svg.appendChild(el("path",{d,fill:"none",stroke:level%8===0?"#7d97a3":"#a9bfc7",
+      "stroke-width":level%8===0?1.6:1}));
+  }
+  for(let x=60;x<W;x+=80)for(let y=60;y<H;y+=80){
+    const w=windAt(centers,x,y);
+    if(w.speed>=1)svg.appendChild(arrow(x,y,w.vx,w.vy,w.speed,"rgba(29,78,137,.45)",1.6));
+  }
+  const targetTowns=new Set(currentOrder().conds.map(c=>c.town));
+  for(const t of TOWNS){
+    const w=windAt(centers,t.x,t.y);
+    if(w.speed>=0.5)svg.appendChild(arrow(t.x,t.y,w.vx,w.vy,w.speed,targetTowns.has(t.id)?"#b3372a":"#1d2b33",2.6));
+    svg.appendChild(el("circle",{cx:t.x,cy:t.y,r:targetTowns.has(t.id)?7:5,
+      fill:targetTowns.has(t.id)?"#b3372a":"#1d2b33",stroke:"#fbfbf7","stroke-width":2}));
+    const label=el("text",{x:t.x,y:t.y-14,"text-anchor":"middle","font-size":17,"font-weight":700,fill:"#1d2b33"},t.name);
+    label.setAttribute("style","paint-order:stroke;stroke:#fbfbf7;stroke-width:4px");
+    svg.appendChild(label);
+  }
+  // 方位
+  svg.appendChild(el("text",{x:764,y:34,"text-anchor":"middle","font-size":18,"font-weight":700,fill:"#1d2b33"},"北"));
+  svg.appendChild(el("path",{d:"M764 42 L758 62 L770 62 Z",fill:"#1d2b33"}));
+  placeCenterButtons();
+}
+function placeCenterButtons(){
+  const wrap=$("mapwrap");
+  wrap.querySelectorAll(".center-btn").forEach(b=>b.remove());
+  centers.forEach((c,i)=>{
+    const b=document.createElement("button");
+    b.type="button";
+    b.className="center-btn "+(c.type==="H"?"high":"low");
+    b.style.left=(c.x/W*100)+"%";
+    b.style.top=(c.y/H*100)+"%";
+    b.setAttribute("aria-pressed",String(i===selected));
+    b.setAttribute("aria-label",(c.type==="H"?"高気圧":"低気圧")+" 中心気圧およそ"+Math.round(pressureAt([c],c.x,c.y))+"ヘクトパスカル。ドラッグか矢印キーで移動");
+    b.innerHTML=(c.type==="H"?"高":"低")+"<small>"+Math.round(pressureAt(centers,c.x,c.y))+"</small>";
+    b.addEventListener("pointerdown",ev=>startDrag(ev,i,b));
+    b.addEventListener("click",()=>{selected=i;render();});
+    b.addEventListener("keydown",ev=>{
+      const step=ev.shiftKey?24:8;
+      let moved=true;
+      if(ev.key==="ArrowLeft")c.x-=step;
+      else if(ev.key==="ArrowRight")c.x+=step;
+      else if(ev.key==="ArrowUp")c.y-=step;
+      else if(ev.key==="ArrowDown")c.y+=step;
+      else moved=false;
+      if(moved){
+        ev.preventDefault();selected=i;
+        c.x=Math.max(30,Math.min(W-30,c.x));c.y=Math.max(30,Math.min(H-30,c.y));
+        render();save();
+        const nb=$("mapwrap").querySelectorAll(".center-btn")[i];
+        if(nb)nb.focus();
+      }
+    });
+    wrap.appendChild(b);
+  });
+}
+function startDrag(ev,i,btn){
+  ev.preventDefault();selected=i;
+  const wrap=$("mapwrap"),rect=wrap.getBoundingClientRect();
+  const move=e=>{
+    centers[i].x=Math.max(30,Math.min(W-30,(e.clientX-rect.left)/rect.width*W));
+    centers[i].y=Math.max(30,Math.min(H-30,(e.clientY-rect.top)/rect.height*H));
+    drawMap();renderPanels();
+  };
+  const up=()=>{
+    window.removeEventListener("pointermove",move);
+    window.removeEventListener("pointerup",up);
+    save();render();
+  };
+  window.addEventListener("pointermove",move);
+  window.addEventListener("pointerup",up);
+}
+
+/* ---------- パネル ---------- */
+function currentOrder(){
+  return mode.kind==="daily"?dailyOrder(todayStr()):ORDERS[mode.index];
+}
+function renderPanels(){
+  const order=currentOrder();
+  $("cond").innerHTML="";
+  for(const cond of order.conds){
+    const t=TOWNS.find(t=>t.id===cond.town);
+    const {met,wind}=condMet(centers,cond);
+    const li=document.createElement("li");
+    li.className=met?"met":"unmet";
+    li.innerHTML='<span class="mark" aria-hidden="true">'+(met?"○":"△")+"</span><span>"+
+      t.name+"に"+dirName(cond.dir)+"風（"+BANDS[cond.band].label+" "+BANDS[cond.band].min+"〜"+
+      (cond.band==="strong"?"":BANDS[cond.band].max)+"m/s）— いま "+dirName(wind.from)+"風 "+
+      wind.speed.toFixed(1)+"m/s</span>";
+    $("cond").appendChild(li);
+  }
+  $("town-rows").innerHTML=TOWNS.map(t=>{
+    const w=windAt(centers,t.x,t.y);
+    return "<tr><th scope='row'>"+t.name+"</th><td>"+dirName(w.from)+"風</td><td>"+
+      w.speed.toFixed(1)+" m/s</td><td>"+Math.round(w.pressure)+" hPa</td></tr>";
+  }).join("");
+  const max=maxCenters(state.done.length);
+  $("add-high").disabled=centers.length>=max;
+  $("add-low").disabled=centers.length>=max;
+  $("remove-center").disabled=centers.length<=1;
+  const c=centers[selected];
+  if(c){
+    $("amp").value=c.amp;
+    $("amp-out").textContent=(c.type==="H"?"高気圧":"低気圧")+" "+c.amp;
+  }
+}
+function renderOrders(){
+  const box=$("orders");box.innerHTML="";
+  ORDERS.forEach((o,i)=>{
+    const unlocked=i===0||state.done.includes(i-1)||state.done.includes(i);
+    const b=document.createElement("button");
+    b.type="button";b.className="order";b.disabled=!unlocked;
+    b.setAttribute("aria-current",String(mode.kind==="order"&&mode.index===i));
+    b.innerHTML='<span class="no">'+(i+1)+"</span><span>"+o.title+
+      (unlocked?"":"（前の注文を終えると開きます）")+"</span>"+
+      (state.done.includes(i)?'<span class="stamp" aria-label="完了">印</span>':"");
+    b.addEventListener("click",()=>{mode={kind:"order",index:i};$("order-msg").textContent="";render();});
+    box.appendChild(b);
+  });
+  $("stamps").textContent=state.done.length;
+  $("rank").textContent=rankOf(state.done.length,state.dailyStreak);
+}
+function renderShelf(){
+  const box=$("shelf");box.innerHTML="";
+  $("shelf-empty").textContent=state.shelf.length
+    ?"棚に"+state.shelf.length+"枚あります（12枚まで）。"
+    :"気に入った配置を棚に収められます（12枚まで）。";
+  state.shelf.forEach((m,i)=>{
+    const div=document.createElement("div");div.className="shelf-item";
+    const span=document.createElement("span");span.textContent=m.name;
+    const load=document.createElement("button");load.type="button";load.className="btn";load.textContent="開く";
+    load.addEventListener("click",()=>{
+      centers=m.centers.map(c=>({...c}));selected=0;save();render();
+      $("shelf-msg").textContent=m.name+"を開きました。";
+    });
+    const del=document.createElement("button");del.type="button";del.className="btn";del.textContent="捨てる";
+    del.addEventListener("click",()=>{
+      if(del.dataset.armed){state.shelf.splice(i,1);save();renderShelf();$("shelf-msg").textContent="捨てました。";}
+      else{del.dataset.armed="1";del.textContent="本当に捨てる";del.classList.add("danger-armed");}
+    });
+    div.append(span,load,del);box.appendChild(div);
+  });
+}
+function render(){drawMap();renderPanels();renderOrders();}
+
+/* ---------- 操作 ---------- */
+function addCenter(type){
+  const max=maxCenters(state.done.length);
+  if(centers.length>=max){
+    $("map-msg").textContent="中心は今"+max+"つまでです。注文を終えると増えます。";
+    return;
+  }
+  centers.push({type,x:type==="H"?620:180,y:type==="H"?430:170,amp:18});
+  selected=centers.length-1;save();render();
+  $("map-msg").textContent=(type==="H"?"高気圧":"低気圧")+"を置きました。ドラッグで動かしてください。";
+}
+$("add-high").addEventListener("click",()=>addCenter("H"));
+$("add-low").addEventListener("click",()=>addCenter("L"));
+$("remove-center").addEventListener("click",()=>{
+  if(centers.length<=1)return;
+  centers.splice(selected,1);selected=0;save();render();
+});
+$("reset-map").addEventListener("click",()=>{
+  centers=defaultCenters();selected=0;save();render();
+  $("map-msg").textContent="配置を戻しました。";
+});
+$("amp").addEventListener("input",e=>{
+  const c=centers[selected];if(!c)return;
+  c.amp=Number(e.target.value);drawMap();renderPanels();
+});
+$("amp").addEventListener("change",save);
+$("daily").addEventListener("click",()=>{
+  mode={kind:"daily"};
+  const o=currentOrder(),t=TOWNS.find(t=>t.id===o.conds[0].town);
+  $("order-msg").textContent=state.dailyDone===todayStr()
+    ?"今日の風はもう吹かせました（連続"+state.dailyStreak+"日）。もう一度試しても構いません。"
+    :"今日の風: "+t.name+"に"+dirName(o.conds[0].dir)+"風を、ほどほどの強さで。";
+  render();
+});
+$("check").addEventListener("click",()=>{
+  const order=currentOrder();
+  const results=order.conds.map(c=>condMet(centers,c));
+  if(!results.every(r=>r.met)){
+    const bad=results.findIndex(r=>!r.met);
+    const t=TOWNS.find(t=>t.id===order.conds[bad].town);
+    $("order-msg").textContent=t.name+"の風がまだ注文と違います。等圧線の向きと混み具合を見てみてください。";
+    render();return;
+  }
+  if(mode.kind==="daily"){
+    if(state.dailyDone!==todayStr()){
+      const y=new Date();y.setDate(y.getDate()-1);
+      const yStr=y.getFullYear()+"-"+String(y.getMonth()+1).padStart(2,"0")+"-"+String(y.getDate()).padStart(2,"0");
+      state.dailyStreak=state.lastDaily===yStr?state.dailyStreak+1:1;
+      state.lastDaily=todayStr();state.dailyDone=todayStr();
+      $("order-msg").textContent="今日の風が吹きました。連続"+state.dailyStreak+"日です。";
+    }else $("order-msg").textContent="今日の風、また吹きました。";
+  }else{
+    const i=mode.index;
+    if(!state.done.includes(i)){
+      state.done.push(i);
+      const max=maxCenters(state.done.length);
+      $("order-msg").textContent="注文の風が吹きました。印を押しました。"+
+        (i+1<ORDERS.length?"次の注文が開きました。":"全ての注文を終えました。")+
+        (centers.length<max?" 中心は"+max+"つまで置けるようになりました。":"");
+      if(i+1<ORDERS.length)mode={kind:"order",index:i+1};
+    }else $("order-msg").textContent="その風、また吹きました。";
+  }
+  save();render();
+});
+$("save-map").addEventListener("click",()=>{
+  if(state.shelf.length>=12){$("shelf-msg").textContent="棚がいっぱいです。どれか捨ててから収めてください。";return;}
+  const name="天気図 "+(state.shelf.length+1)+"（"+todayStr()+"、中心"+centers.length+"つ）";
+  state.shelf.push({name,centers:centers.map(c=>({...c}))});
+  if(save()){$("shelf-msg").textContent=name+"を棚に収めました。";renderShelf();}
+});
+$("copy-record").addEventListener("click",async()=>{
+  const text="天気図帖の記録: 注文の印 "+state.done.length+"/8、位 "+rankOf(state.done.length,state.dailyStreak)+
+    "、今日の風の連続 "+state.dailyStreak+"日、棚の天気図 "+state.shelf.length+"枚";
+  try{await navigator.clipboard.writeText(text);$("shelf-msg").textContent="記録をコピーしました。";}
+  catch(e){$("shelf-msg").textContent=text;}
+});
+$("erase").addEventListener("click",e=>{
+  const b=e.currentTarget;
+  if(b.dataset.armed){
+    state=sanitize(null);centers=defaultCenters();selected=0;mode={kind:"order",index:0};
+    delete b.dataset.armed;b.textContent="記録を消す";b.classList.remove("danger-armed");
+    save();render();renderShelf();
+    $("shelf-msg").textContent="記録を消しました。";
+  }else{
+    b.dataset.armed="1";b.textContent="本当に消す";b.classList.add("danger-armed");
+    $("shelf-msg").textContent="もう一度押すと、印・棚・連続記録がすべて消えます。";
+  }
+});
+
+render();renderShelf();
+</script>
+<script src="https://studysaltmuse.github.io/rating.js" defer></script>
+</body>
+</html>
